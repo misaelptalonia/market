@@ -1,52 +1,47 @@
-/**
- * Módulo de Control de Acceso por Roles
- * Gestiona el cambio entre el perfil Visitante (solo lectura) y Administrador.
- */
+import { supabase } from "./supabase-config.js";
+
 export class RoleManager {
-    constructor(onRoleChangeCallback) {
-        this.currentRole = 'visitor';
-        this.adminKey = 'alquimista2026';
-        this.onRoleChange = onRoleChangeCallback;
+    constructor(onRoleChange) {
+        this.currentUser = null;
+        this.onRoleChange = onRoleChange;
     }
 
     isAdmin() {
-        return this.currentRole === 'admin';
+        return this.currentUser?.app_metadata?.role === "admin";
     }
 
-    login(password) {
-        if (password === this.adminKey) {
-            this.currentRole = 'admin';
-            this.updateUI();
-            if (this.onRoleChange) this.onRoleChange(this.currentRole);
-            return true;
+    async initialize() {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+
+        this.currentUser = data.session?.user ?? null;
+        this.onRoleChange?.();
+        supabase.auth.onAuthStateChange((_event, session) => {
+            this.currentUser = session?.user ?? null;
+            this.onRoleChange?.();
+        });
+    }
+
+    async login(email, password) {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+
+        this.currentUser = data.user;
+        if (!this.isAdmin()) {
+            await supabase.auth.signOut();
+            this.currentUser = null;
+            this.onRoleChange?.();
+            return false;
         }
-        return false;
+
+        this.onRoleChange?.();
+        return true;
     }
 
-    logout() {
-        this.currentRole = 'visitor';
-        this.updateUI();
-        if (this.onRoleChange) this.onRoleChange(this.currentRole);
-    }
-
-    updateUI() {
-        const badge = document.getElementById('role-badge');
-        const actionBtn = document.getElementById('role-action-btn');
-        const adminTextControls = document.getElementById('admin-text-controls');
-        const adminGalleryControls = document.getElementById('admin-gallery-controls');
-
-        if (this.isAdmin()) {
-            badge.innerHTML = `<i data-lucide="crown" class="w-3.5 h-3.5 text-amber-400"></i> Perfil: Administrador`;
-            badge.className = "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40";
-            actionBtn.textContent = "Cerrar Admin";
-            adminTextControls.classList.remove('hidden');
-            adminGalleryControls.classList.remove('hidden');
-        } else {
-            badge.innerHTML = `<i data-lucide="eye" class="w-3.5 h-3.5 text-sky-400"></i> Perfil: Visitante`;
-            badge.className = "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700";
-            actionBtn.textContent = "Acceso Admin";
-            adminTextControls.classList.add('hidden');
-            adminGalleryControls.classList.add('hidden');
-        }
+    async logout() {
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
+        this.currentUser = null;
+        this.onRoleChange?.();
     }
 }
