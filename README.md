@@ -9,7 +9,7 @@
    ```sql
    update auth.users
    set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
-   where id = 'UUID-DE-LA-CUENTA';
+   where id = 'f105613b-fe4c-4a93-acff-4f00936fdceb';
    ```
 
 4. Inicia sesión en la página con el correo y la contraseña de esa cuenta.
